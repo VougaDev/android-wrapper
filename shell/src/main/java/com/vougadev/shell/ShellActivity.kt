@@ -575,7 +575,10 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
         lifecycleScope.launch {
             when (session.keeper.renew(session.cookies.jar())) {
                 Renewal.RENEWED -> sessionOpen(newSignIn = false)
-                Renewal.SIGN_IN -> {
+                // Only this build's scopes missing: asked silently first (AUTH's chooser would show on any visible request)
+                Renewal.SIGN_IN -> if (session.keeper.onlyScopesMissing()) {
+                    startInAppSignIn(SignInRoute.Asked.SILENT)
+                } else {
                     forgetLocalData()
                     startInAppSignIn()
                 }
@@ -603,7 +606,8 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
         lifecycleScope.launch {
             val request = browser.request(asked) ?: return@launch show(SignInScreen.OFFLINE)
             signInRequest = request
-            hideSignIn()
+            // the silent request loads behind the progress: AUTH answers it with a redirect, never a page to show
+            if (asked?.silent != true) hideSignIn()
             errorView.visibility = View.GONE
             if (webViewAlive) webView.loadUrl(request.toUri().toString())
         }
@@ -612,8 +616,20 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
     private fun finishInAppSignIn(answer: Uri) {
         val request = signInRequest ?: return show(SignInScreen.FAILED)
         signInRequest = null
+        // login_required, consent_required, access_denied: a real sign-in, AUTH's chooser included
+        if (request.prompt == SignInRoute.Asked.SILENT.prompt && answer.getQueryParameter("error") != null) return silentRefused()
         show(SignInScreen.WORKING)
         lifecycleScope.launch { signInDone(browser.finish(request, answer)) }
+    }
+
+    /** True while the silent request ([SignInRoute.Asked.SILENT]) waits for AUTH's redirect. */
+    private val silentSignIn: Boolean get() = signInRequest?.prompt == SignInRoute.Asked.SILENT.prompt
+
+    /** The silent request was not answered with a code: the visible sign-in, as when the refresh is refused. */
+    private fun silentRefused() {
+        signInRequest = null
+        forgetLocalData()
+        startInAppSignIn()
     }
 
     /** The FALLBACK: the account service's sign-in in a Custom Tab, while another company's login refuses the WebView. */
@@ -1146,6 +1162,8 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
         override fun onPageFinished(view: WebView, url: String?) {
             pull.isRefreshing = false
             if (url == null) return
+            // AUTH drew a page for the silent request (its redirect is caught before): never left behind the progress
+            if (silentSignIn && auth.matches(url)) return silentRefused()
             // the sign-out's blank answer (shouldInterceptRequest): the app is signing out, never offline
             if (SignInRoute.isSignOutPage(origin.matches(url), url.toUri().path)) return
             val key = PageCache.keyOf(url)
@@ -1184,6 +1202,10 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
             pull.isRefreshing = false
+            if (silentSignIn) {
+                signInRequest = null
+                return show(SignInScreen.OFFLINE)
+            }
             val url = request.url.toString()
             failedUrl = url
             val network = error.errorCode in NETWORK_ERRORS

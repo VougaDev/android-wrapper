@@ -62,6 +62,9 @@ class SignInRouteTest {
         assertNull(SignInRoute.Asked.of(null, null))
         // only the prompts the account service knows, never whatever the link carries
         assertNull(SignInRoute.Asked.of("none", "-1"))
+        // the silent request is the shell's own: a site's link cannot ask for it
+        assertTrue(SignInRoute.Asked.SILENT.silent)
+        assertTrue(!SignInRoute.Asked.of("create", null)!!.silent)
         assertNull(SignInRoute.Asked.of("create consent", ""))
     }
 }

@@ -165,10 +165,13 @@ class SessionKeeperTest {
         val asking = SessionKeeper(store, { refreshed += it; refreshAnswer(it) }, { exchanged += it; exchangeAnswer(it) }, jar,
             ShellConfig.DEFAULT_SCOPES + " identity")
         assertEquals(Renewal.SIGN_IN, asking.renew(jar.text))
+        assertTrue(asking.onlyScopesMissing())
+        assertTrue(!keeper.onlyScopesMissing())
         assertTrue(refreshed.isEmpty())
         assertEquals("rt-1", store.refreshToken())
         assertEquals(Renewal.RENEWED, asking.signedIn("at-3", "rt-3"))
         assertEquals(ShellConfig.DEFAULT_SCOPES + " identity", store.grantedScopes())
+        assertTrue(!asking.onlyScopesMissing())
         jar.text = "sessionid=lost"
         assertEquals(Renewal.RENEWED, asking.renew(jar.text))
         assertEquals(listOf("rt-3"), refreshed)

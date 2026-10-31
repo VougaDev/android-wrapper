@@ -71,6 +71,14 @@ class SessionKeeper(
         }
     }
 
+    /**
+     * True when the person is signed in and only this build's scopes are missing from the grant: the sign-in is then
+     * tried with `prompt=none` first, so AUTH answers with a code and no chooser while its session lives.
+     */
+    suspend fun onlyScopesMissing(): Boolean = withContext(Dispatchers.IO) {
+        store.refreshToken() != null && !covers(store.grantedScopes(), scopes)
+    }
+
     /** The browser sign-in's tokens (AppAuth's code exchange): kept, then traded for the site's session. */
     suspend fun signedIn(accessToken: String, refreshToken: String?): Renewal = withContext(Dispatchers.IO) {
         lock.withLock {

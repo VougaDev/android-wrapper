@@ -120,8 +120,15 @@ object SignInRoute {
      * `login` or `select_account`, and `max_age` (re-authentication). Null when it asks nothing: the session is renewed.
      */
     data class Asked(val prompt: String?, val maxAge: Int?) {
+        /** True for the shell's own silent request ([SILENT]): AUTH answers by redirect, a code or an error, never a page. */
+        val silent: Boolean get() = prompt == NONE
+
         companion object {
+            private const val NONE = "none"
             private val PROMPTS = setOf("create", "login", "select_account")
+
+            /** A scope upgrade: no chooser while AUTH's session lives; never taken from a site's link ([of] refuses it). */
+            val SILENT = Asked(NONE, null)
 
             fun of(prompt: String?, maxAge: String?): Asked? {
                 val asked = Asked(prompt?.trim()?.takeIf { it in PROMPTS }, maxAge?.trim()?.toIntOrNull()?.takeIf { it >= 0 })
