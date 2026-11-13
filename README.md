@@ -9,6 +9,7 @@ cannot have. Each app gives its origin, name, icon, colours, account-service cli
 | `shell` | the core: one WebView for the company's domains, sign-in inside the app, the link policy, the offline screen, notifications, the native Settings screen, native consent, the bridge base and the extension API |
 | `tracking` | an extension: the position shared while a task is under way, from the background too, after a disclosure |
 | `offline-map` | an extension: map regions kept on the phone, answering the site's map pages and native maps with no network |
+| `documents` | an extension: a paper document scanned into a PDF with the camera, and the files other apps share to this one, handed to the site's pages |
 
 ## The contract: `window.VougaDevNative`
 
@@ -48,6 +49,32 @@ the phone. An app's own extensions add theirs. An extension the app does not hav
   requests while offline (`navigator.onLine` false, in MapLibre's synchronous `transformRequest`): a preflight the WebView
   sends straight to the network fails offline. iOS (no request interception in WebKit) rewrites them to
   `vougadev-tiles:`, so the site's `connect-src` allows `vougadev-tiles:` there.
+
+**The `documents` extension**, `DocumentsExtension(DocumentsConfig(receivePath))`:
+
+- `scanDocument()`: Google's document scanner (ML Kit, in Play services' own screen: no camera permission, nothing
+  sent anywhere; edges found, pages straightened, several pages, photos importable) makes one PDF:
+  `{ok: true, file: {name, type, size, data}}`, `data` in base64; else `{ok: false, error}`: `cancelled`,
+  `unavailable` (no scanner on this phone), `too_large` (over `maxBytes`, the site's own limit) or `busy`.
+- `sharedFiles()`: `{ok: true, files: [{name, type, size, data}]}`, the files another app shared to this one, handed
+  over once. A share (`ACTION_SEND`, `ACTION_SEND_MULTIPLE`) copies the files of `types` up to `maxBytes` into the app's
+  cache and opens `receivePath`, after the sign-in when there is none; a share with nothing taken says what is taken
+  and opens nothing. Emptied on sign-out.
+- The app's manifest declares the share on its launcher activity, with the same types:
+  ```xml
+  <intent-filter>
+      <action android:name="android.intent.action.SEND" />
+      <action android:name="android.intent.action.SEND_MULTIPLE" />
+      <category android:name="android.intent.category.DEFAULT" />
+      <data android:mimeType="application/pdf" />
+      <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+      <data android:mimeType="image/jpeg" />
+      <data android:mimeType="image/png" />
+      <data android:mimeType="image/webp" />
+  </intent-filter>
+  ```
+- A page makes a `File` of one: `new File([Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))], f.name, {type: f.type})`,
+  and sends it as it sends a picked one.
 
 - A page tests for a feature: `window.VougaDevNative && VougaDevNative.features().includes("tracking")`.
 - Injected into the app's own origin with every member; into the account service's with `nativeSignIn` only

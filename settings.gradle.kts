@@ -28,3 +28,4 @@ include(":shell")
 // Optional extensions an app turns on.
 include(":tracking")
 include(":offline-map")
+include(":documents")

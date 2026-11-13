@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No permission: the scanner runs in Play services' own screen; shared files come with their read grant. -->
+<manifest />

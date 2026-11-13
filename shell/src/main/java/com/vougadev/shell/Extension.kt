@@ -29,6 +29,12 @@ interface Extension {
     /** The native screen a same-origin [path] (no query) opens instead of the page; null loads the page. */
     fun nativeScreen(context: Context, path: String): Intent? = null
 
+    /**
+     * What another app handed to this one ([intent]: a file shared to it): the same-origin path to open for it, or null.
+     * Main thread, while the intent's read grant lasts: take what is needed now.
+     */
+    fun pageFor(context: Context, intent: Intent): String? = null
+
     /** A notification for this app names [screen], a route key this extension owns; [url] is its page on the origin. */
     fun notificationScreen(context: Context, screen: String, url: String): Intent? = null
 

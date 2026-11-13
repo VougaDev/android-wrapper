@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A scanned document's file name; %1$s is the date and time. -->
+    <string name="documents_scan_name">Scan %1$s</string>
+    <string name="documents_none_taken">%1$s takes PDF, Word documents and photos, %2$d MB at most each.</string>
+</resources>

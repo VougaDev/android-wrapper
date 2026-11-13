@@ -495,7 +495,10 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
     private fun pageFrom(intent: Intent?): Ask? {
         val action = intent?.action
         val path = intent?.getStringExtra(EXTRA_PAGE_PATH)
+        // Something another app handed over (a shared file): the page an extension opens for it.
+        val handed = intent?.let { i -> shell.extensions.firstNotNullOfOrNull { it.pageFor(this, i) } }
         intent?.action = null
+        if (handed != null) return Ask.Page(origin.pageUrl(handed) ?: home())
         intent?.removeExtra(EXTRA_PAGE_PATH)
         // An outside step came back through the app's own https link (a browser without Auth Tab): into the WebView.
         val back = intent?.dataString
