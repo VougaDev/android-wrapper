@@ -71,6 +71,11 @@ class SessionKeeper(
         }
     }
 
+    /** [use] with the kept refresh token, between renewals (one rotating it meanwhile would make it stale); null without one. */
+    suspend fun <T> withRefreshToken(use: suspend (String) -> T): T? = withContext(Dispatchers.IO) {
+        lock.withLock { store.refreshToken()?.let { use(it) } }
+    }
+
     /**
      * True when the person is signed in and only this build's scopes are missing from the grant: the sign-in is then
      * tried with `prompt=none` first, so AUTH answers with a code and no chooser while its session lives.

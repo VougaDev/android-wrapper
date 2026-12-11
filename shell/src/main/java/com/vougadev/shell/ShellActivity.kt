@@ -219,6 +219,7 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
     private var afterSignIn: String? = null
     private var signingOut = false
     private val sessionWatch = SessionWatch()
+    private val authSessionWatch = SessionWatch()
 
     private val browserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         lifecycleScope.launch { finishBrowserSignIn(result.data) }
@@ -261,8 +262,24 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
             SettingsActivity.RESULT_OPEN -> result.data?.getStringExtra(SettingsActivity.EXTRA_URL)?.let { url ->
                 errorView.visibility = View.GONE
                 failedUrl = null
-                if (webViewAlive) webView.loadUrl(url)
+                if (!webViewAlive) return@let
+                if (needsAuthSession(url)) openAuthPage(url) else webView.loadUrl(url)
             }
+        }
+    }
+
+    /**
+     * An account-service page while the app is signed in and the WebView has no session there (it lasts two weeks, the
+     * app's sign-in months): opened signed in ([AppSession.openAuthSession]), never on a sign-in page. Once a minute at
+     * most: a refused token only shows the page as it would have been.
+     */
+    private fun needsAuthSession(url: String): Boolean = auth.matches(url) && signInRequest == null && session.signedIn &&
+        !session.hasAuthSession() && authSessionWatch.shouldRenew(true, false, false, SystemClock.elapsedRealtime())
+
+    private fun openAuthPage(url: String) {
+        lifecycleScope.launch {
+            session.openAuthSession()
+            if (webViewAlive) webView.loadUrl(url)
         }
     }
 
@@ -1046,6 +1063,10 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
             // The account service's answer to the sign-in inside the app: its redirect to the app's own address.
             if (uri.toString().startsWith(session.config.redirectUri)) {
                 finishInAppSignIn(uri)
+                return true
+            }
+            if (needsAuthSession(uri.toString())) {
+                openAuthPage(uri.toString())
                 return true
             }
             val isSite = origin.matches(uri)

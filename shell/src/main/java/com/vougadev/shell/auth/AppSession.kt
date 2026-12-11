@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import com.vougadev.shell.ShellConfig
 import com.vougadev.shell.net.AppCaller
 import com.vougadev.shell.net.AppHttp
+import com.vougadev.shell.net.SessionCookies
 import com.vougadev.shell.web.AppOrigin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,6 +45,20 @@ class AppSession(
     val endpoints = AuthEndpoints(client, AppHttp.client, ::discovery)
     private val exchange = SessionExchange(origin, { userAgent }, ::acceptLanguage, AppHttp.client)
     val keeper = SessionKeeper(store, endpoints, exchange::open, cookies, config.scopes)
+
+    private val authWeb = AuthWebSession(AppOrigin(config.authBaseUrl), config.authClientId, { userAgent }, AppHttp.client)
+
+    /** True when the WebView has a session at the account service (its pages then open signed in). */
+    fun hasAuthSession(): Boolean = SessionCookies.isSignedIn(CookieManager.getInstance().getCookie(config.authBaseUrl))
+
+    /** Opens the account service's session in the WebView from the app's sign-in ([AuthWebSession]); false when it could not. */
+    suspend fun openAuthSession(): Boolean {
+        val setCookies = keeper.withRefreshToken { authWeb.open(it) } ?: return false
+        val manager = CookieManager.getInstance()
+        setCookies.forEach { manager.setCookie(config.authBaseUrl, it) }
+        manager.flush()
+        return true
+    }
 
     fun acceptLanguage(): String = AppHttp.acceptLanguage(AppHttp.phoneLanguages())
 
