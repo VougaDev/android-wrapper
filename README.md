@@ -181,6 +181,9 @@ the phone. An app's own extensions add theirs. An extension the app does not hav
    `shell_signin_muted`, `shell_accent`, `shell_on_accent`, `shell_pull`, the drawables `shell_signin_mark` and
    `shell_notification_icon`, the string `shell_notifications_reason` and the extensions' texts
    (each language), and `xml/shell_file_paths` if the app writes photos elsewhere too.
+   The start shows one mark: the system's splash (Android 12+) stays until the first page, so the app's theme gives it
+   its vector mark and background (`android:windowSplashScreenAnimatedIcon`, `android:windowSplashScreenBackground`,
+   `tools:targetApi="31"`), never a bitmap scaled up.
 6. **Push notifications (required in every app):** add the app's package to VougaDev's Firebase project (Android
    app, the release and debug SHA-1), put its `google-services.json` in `app/` (git-ignored) and set `pushDevicesPath`.
    The shell does the rest: the permission after sign-in, the FCM token reported to the site
