@@ -213,6 +213,8 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
 
     /** What the sign-in screen shows; null when it is hidden. */
     private var signInScreen: SignInScreen? = null
+    /** The cover is up only until the page under it is drawn ([coverUntilDrawn]); not a sign-in screen. */
+    private var opening = false
 
     /** The page to open once the session is open (the sign-in's `next`). */
     private var afterSignIn: String? = null
@@ -413,6 +415,8 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
         // THE FIRST LOAD WAITS FOR THE WINDOW (measured on a low-end phone): a renderer requested before the WebView is
         // attached was refused by the system, and the page stayed black until a reboot.
         firstLoad = { withConsent { boot(asked, savedInstanceState) } }
+        // THE APP'S ONE START SCREEN: its cover from the first frame (the system splash only has its colour).
+        coverUntilDrawn(text = false)
     }
 
     /** The native consent dialog before the first page, once ([Consent]); then its cookie for the site. */
@@ -547,6 +551,8 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
 
     private fun show(screen: SignInScreen) {
         signInScreen = screen
+        opening = false
+        signInText.isVisible = true
         signInView.visibility = View.VISIBLE
         val busy = screen == SignInScreen.WORKING || screen == SignInScreen.SIGNING_OUT
         signInProgress.isVisible = busy
@@ -563,7 +569,21 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
         signInButton.setText(R.string.shell_load_error_retry)
     }
 
+    /**
+     * The cover (mark, progress, and [text] if it already says the session opens) stays while the next page loads:
+     * it comes down with that page's first paint ([onPageCommitVisible]), never leaving a blank WebView in between.
+     */
+    private fun coverUntilDrawn(text: Boolean) {
+        signInScreen = null
+        opening = true
+        signInView.visibility = View.VISIBLE
+        signInProgress.isVisible = true
+        signInButton.isVisible = false
+        if (!text) signInText.isVisible = false
+    }
+
     private fun hideSignIn() {
+        opening = false
         signInScreen = null
         signInView.visibility = View.GONE
     }
@@ -627,7 +647,7 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
             val request = browser.request(asked) ?: return@launch show(SignInScreen.OFFLINE)
             signInRequest = request
             // the silent request loads behind the progress: AUTH answers it with a redirect, never a page to show
-            if (asked?.silent != true) hideSignIn()
+            if (asked?.silent != true) coverUntilDrawn(text = true)
             errorView.visibility = View.GONE
             if (webViewAlive) webView.loadUrl(request.toUri().toString())
         }
@@ -689,7 +709,7 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
 
     /** The site's session is in the jar: the page asked for (or home); after a new sign-in, the push token. */
     private fun sessionOpen(newSignIn: Boolean) {
-        hideSignIn()
+        if (webViewAlive) coverUntilDrawn(text = true) else hideSignIn()
         val target = afterSignIn ?: home()
         afterSignIn = null
         if (newSignIn) {
@@ -985,6 +1005,7 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
             }
         }
         errorView.visibility = View.VISIBLE
+        if (opening) hideSignIn()
     }
 
     /** A page of the site other than [failed] is in the WebView, under the error screen. */
@@ -1181,6 +1202,11 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
                 view.importantForAutofill = if (auth.matches(url)) View.IMPORTANT_FOR_AUTOFILL_AUTO
                 else View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             }
+        }
+
+        // Never onPageFinished: a redirect inside the site (`/` to the profile's first screen) "finishes" unpainted.
+        override fun onPageCommitVisible(view: WebView, url: String?) {
+            if (opening) hideSignIn()
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
