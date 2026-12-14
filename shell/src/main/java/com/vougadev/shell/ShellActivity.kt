@@ -17,7 +17,6 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
@@ -304,7 +303,6 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.shell_activity)
-        holdSplash(Consent.needed(this))
 
         val root = findViewById<View>(R.id.root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -415,31 +413,6 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
         // THE FIRST LOAD WAITS FOR THE WINDOW (measured on a low-end phone): a renderer requested before the WebView is
         // attached was refused by the system, and the page stayed black until a reboot.
         firstLoad = { withConsent { boot(asked, savedInstanceState) } }
-    }
-
-    /** False while the system's splash stays (Android 12+): the start shows the app's mark once. */
-    private var startDrawn = false
-
-    /**
-     * ONE MARK AT THE START: the system's splash (the launcher icon) stays until the first page, a screen that asks the
-     * person something, or [SPLASH_MAX_MS]; the session's renewal behind it never shows the sign-in cover's own mark
-     * after the splash's. A consent dialog to answer first lets it go at once.
-     */
-    private fun holdSplash(now: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || now) return startShown()
-        val content = findViewById<View>(android.R.id.content)
-        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                if (!startDrawn) return false
-                content.viewTreeObserver.removeOnPreDrawListener(this)
-                return true
-            }
-        })
-        content.postDelayed({ startShown() }, SPLASH_MAX_MS)
-    }
-
-    private fun startShown() {
-        startDrawn = true
     }
 
     /** The native consent dialog before the first page, once ([Consent]); then its cookie for the site. */
@@ -576,7 +549,6 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
         signInScreen = screen
         signInView.visibility = View.VISIBLE
         val busy = screen == SignInScreen.WORKING || screen == SignInScreen.SIGNING_OUT
-        if (!busy) startShown()
         signInProgress.isVisible = busy
         signInButton.isVisible = !busy
         signInText.setText(
@@ -1013,7 +985,6 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
             }
         }
         errorView.visibility = View.VISIBLE
-        startShown()
     }
 
     /** A page of the site other than [failed] is in the WebView, under the error screen. */
@@ -1214,7 +1185,6 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
 
         override fun onPageFinished(view: WebView, url: String?) {
             pull.isRefreshing = false
-            startShown()
             if (url == null) return
             // AUTH drew a page for the silent request (its redirect is caught before): never left behind the progress
             if (silentSignIn && auth.matches(url)) return silentRefused()
@@ -1655,9 +1625,6 @@ open class ShellActivity : AppCompatActivity(), ExtensionHost {
     }
 
     companion object {
-        /** The longest the system's splash waits for the first page; after it, the shell's own screens. */
-        private const val SPLASH_MAX_MS = 6_000L
-
         /** A tapped notification: [EXTRA_PAGE_PATH] is the page's same-origin path. */
         private const val ACTION_OPEN_PAGE = "com.vougadev.shell.action.OPEN_PAGE"
 
